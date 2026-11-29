@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
@@ -22,15 +22,20 @@ public sealed class Plugin : BasePlugin
     private Harmony? _harmony;
     private ConfigEntry<bool>? _enabled;
     private ConfigEntry<bool>? _verboseLogging;
+    private ConfigEntry<string>? _language;
+    private string _appliedLanguage = string.Empty;
     private int _frame = -1;
 
     public override void Load()
     {
         try
         {
-            _enabled = Config.Bind("General", "Enabled", true, "대기/캐릭터 선택 화면의 승률·좋아요·매너 표시 및 프로필 자동 조회");
+            _language = Config.Bind("General", "Language", "Auto", "UI language: Auto (follows the game's current text language), ko, en, zh-CN, zh-TW, ja. Windows language is used only until game settings load. Character names follow the game language.");
+            L.Configure(_language.Value);
+            _appliedLanguage = _language.Value;
+            _enabled = Config.Bind("General", "Enabled", true, "Show player statistics and automatically query profiles in the lobby and character selection.");
             _verboseLogging = Config.Bind("Diagnostics", "VerboseLogging", false,
-                "정상 동작 추적 로그를 자세히 기록합니다. 문제 진단 시에만 true로 설정하세요.");
+                "Enable detailed diagnostic logs for troubleshooting.");
             StatsRuntime.Initialize(Log);
             StatsRuntime.VerboseLogging = _verboseLogging.Value;
             _instance = this;
@@ -48,7 +53,13 @@ public sealed class Plugin : BasePlugin
         var plugin = _instance;
         if (plugin == null || plugin._frame == Time.frameCount) return;
         plugin._frame = Time.frameCount;
+        if (plugin._language != null && plugin._appliedLanguage != plugin._language.Value)
+        {
+            L.Configure(plugin._language.Value);
+            plugin._appliedLanguage = plugin._language.Value;
+        }
         StatsRuntime.ShowPlayerDetails = plugin._enabled?.Value ?? true;
+        GameLanguage.Refresh(plugin._language?.Value ?? "Auto");
         StatsRuntime.VerboseLogging = plugin._verboseLogging?.Value ?? false;
         StatsRuntime.HandleRecentInput();
         NativeRoomLeaveFlow.Tick(plugin.Log);

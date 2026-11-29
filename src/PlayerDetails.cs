@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace AstralPartySimpleStats;
 
@@ -7,16 +7,16 @@ internal readonly record struct PlayerDetails(long PlayerId, bool? StatisticsPub
     RecentHistory? Recent = null)
 {
     private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
-    public string Caption => "승률: " + WinRate + " · 좋아요: " + Likes
-        + "\n매너: " + (CreditScore?.ToString(Culture) ?? "확인 불가");
+    public string Caption => L.T("winrate") + ": " + WinRate + " · " + L.T("likes") + ": " + Likes
+        + "\n" + L.T("manner") + ": " + (CreditScore?.ToString(Culture) ?? L.T("unavailable"));
 
     private string WinRate => WinCount.HasValue && PlayCount.HasValue && WinCount >= 0 && PlayCount >= WinCount
         ? (PlayCount == 0 ? "—" : (100m * WinCount.Value / PlayCount.Value).ToString("0.00", Culture) + "%")
             + " (" + WinCount.Value.ToString(Culture) + "/" + PlayCount.Value.ToString(Culture) + ")"
-        : StatisticsPublic == false ? "비공개" : "확인 불가";
+        : StatisticsPublic == false ? L.T("private") : L.T("unavailable");
     private string Likes => PraiseCount.HasValue && PraiseCount >= 0
         ? (decimal.Truncate(PraiseCount.Value * 10m / 3m) / 10m).ToString("0.0", Culture)
-            + " (" + PraiseCount.Value.ToString(Culture) + ")" : "확인 불가";
+            + " (" + PraiseCount.Value.ToString(Culture) + ")" : L.T("unavailable");
 
     public PlayerDetails WithProfile(string payload)
     {

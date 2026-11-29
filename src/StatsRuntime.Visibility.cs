@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace AstralPartySimpleStats;
@@ -64,9 +64,9 @@ internal static partial class StatsRuntime
             }
         }
         _toggleText!.SetTextStyle(_uiFont,15,new Color32(245,248,255,255),FguiAlign.Center,FguiVerticalAlign.Middle,true,FguiAutoSize.Shrink);
-        _toggleText.SetText(_manualHidden?"유저정보 표시":"유저정보 숨김");
+        _toggleText.SetText(L.T(_manualHidden?"show":"hide"));
         _nameText!.SetTextStyle(_uiFont,15,new Color32(245,248,255,255),FguiAlign.Center,FguiVerticalAlign.Middle,true,FguiAutoSize.Shrink);
-        _nameText.SetText(_useCharacterNames?"캐릭터: 이름":"캐릭터: 이명");
+        _nameText.SetText(L.T(_useCharacterNames?"names":"titles"));
         _toggle.SetXY(Math.Max(0,root.Width-160),12);
         _toggle.SetVisible(true);
     }

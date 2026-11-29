@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,15 +9,15 @@ internal sealed class RecentHistory
 {
     public bool Public { get; }
     public IReadOnlyList<string> Rows { get; }
-    public string Summary => !Public ? "최근: 비공개" : Rows.Count == 0 ? "최근: 기록 없음"
-        : "최근: " + string.Concat(Rows.Select(x => x.Split('\t')[1]=="승"?"승":"패")) + " (" + Rows.Count(x=>x.Split('\t')[1]=="승") + "/" + Rows.Count + ")";
+    public string Summary => !Public ? L.T("recent") + ": " + L.T("private") : Rows.Count == 0 ? L.T("recent") + ": " + L.T("no.records")
+        : L.T("recent") + ": " + string.Concat(Rows.Select(x => L.Result(x.Split('\t')[1]=="승"?"승":"패",true))) + " (" + Rows.Count(x=>x.Split('\t')[1]=="승") + "/" + Rows.Count + ")";
     private RecentHistory(bool visible, string[] rows) { Public=visible; Rows=rows; }
     public RecentHistory ForMode(string mode) => new RecentHistory(Public,Rows.Where(r=>r.Split('\t')[0]==mode).Take(10).ToArray());
     public string ModeSummary(string mode) => mode+" "+ForMode(mode).Summary;
     public string Column(int start,bool useNames=false) => string.Join("\n", Rows.Skip(start).Take(5).Select((r,i) =>
     {
         var p=r.Split('\t');
-        return (start+i+1).ToString("00",System.Globalization.CultureInfo.InvariantCulture)+". "+p[0]+" "+p[1]+" "+(useNames && p.Length==4?p[3]:p[2]);
+        return (start+i+1).ToString("00",System.Globalization.CultureInfo.InvariantCulture)+". "+p[0]+" "+L.Result(p[1],false)+" "+L.Character(useNames && p.Length==4?p[3]:p[2]);
     }));
     public static RecentHistory? Parse(string visible, string encoded)
     {

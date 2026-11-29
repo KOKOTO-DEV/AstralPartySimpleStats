@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -216,7 +216,7 @@ internal static partial class StatsRuntime
         _uiFont = font;
         decoration.Text.SetTextStyle(font, 17, new Color32(245, 248, 255, 255),
             FguiAlign.Left, FguiVerticalAlign.Middle, false, FguiAutoSize.Both);
-        decoration.Text.SetText(details.Caption + "\n" + (details.Recent?.Summary ?? "최근: 확인 불가")
+        decoration.Text.SetText(details.Caption + "\n" + (details.Recent?.Summary ?? L.T("recent") + ": " + L.T("unavailable"))
             + (decoration.CanExpand ? (decoration.Expanded ? " ▴" : " ▾") : string.Empty));
         decoration.LineHeight=FairyGui.Get<float>(decoration.Text.Pointer,"get_textHeight")/3;
         try { decoration.ActionState=ProfileQuery.ActionState(details.PlayerId); }
@@ -244,7 +244,7 @@ internal static partial class StatsRuntime
             {
                 decoration.LeaveButton.SetTextStyle(font, 15, new Color32(255, 188, 157, 255),
                     FguiAlign.Center, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                decoration.LeaveButton.SetText(actions.IsHost ? "[방 닫기]" : "[방 나가기]");
+                decoration.LeaveButton.SetText(L.T(actions.IsHost ? "close.room" : "leave.room"));
                 decoration.LeaveButton.SetSize(96, actionHeight);
                 decoration.LeaveButton.SetXY(actionX, actionY);
                 actionRight = actionX + 96;
@@ -253,14 +253,14 @@ internal static partial class StatsRuntime
             {
                 decoration.FriendCaption.SetTextStyle(font, 15, new Color32(220, 229, 242, 255),
                     FguiAlign.Left, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                decoration.FriendCaption.SetText("친구:");
+                decoration.FriendCaption.SetText(L.T("friend"));
                 decoration.FriendCaption.SetSize(43, actionHeight);
                 decoration.FriendCaption.SetXY(actionX, actionY);
                 actionX += 44;
                 decoration.FriendButton.SetTextStyle(font, 15,
                     actions.CanRegister ? new Color32(140, 215, 255, 255) : new Color32(119, 128, 139, 255),
                     FguiAlign.Center, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                decoration.FriendButton.SetText("[등록]");
+                decoration.FriendButton.SetText(L.T("add"));
                 decoration.FriendButton.SetTouchable(actions.CanRegister);
                 decoration.FriendButton.SetSize(58, actionHeight);
                 decoration.FriendButton.SetXY(actionX, actionY);
@@ -268,7 +268,7 @@ internal static partial class StatsRuntime
                 decoration.BlockButton.SetTextStyle(font, 15,
                     actions.CanBlock ? new Color32(255, 180, 180, 255) : new Color32(119, 128, 139, 255),
                     FguiAlign.Center, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                decoration.BlockButton.SetText("[차단]");
+                decoration.BlockButton.SetText(L.T("block"));
                 decoration.BlockButton.SetTouchable(actions.CanBlock);
                 decoration.BlockButton.SetSize(58, actionHeight);
                 decoration.BlockButton.SetXY(actionX, actionY);
@@ -277,7 +277,7 @@ internal static partial class StatsRuntime
                 {
                     decoration.KickButton.SetTextStyle(font, 15, new Color32(255, 188, 157, 255),
                         FguiAlign.Center, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                    decoration.KickButton.SetText("[내보내기]");
+                    decoration.KickButton.SetText(L.T("kick"));
                     decoration.KickButton.SetSize(80, actionHeight);
                     decoration.KickButton.SetXY(actionX, actionY);
                     actionX += 80;
@@ -303,7 +303,7 @@ internal static partial class StatsRuntime
         {
             foreach (var column in new[] { decoration.Left, decoration.Right })
                 column.SetTextStyle(font,17,new Color32(245,248,255,255),FguiAlign.Left,FguiVerticalAlign.Top,false,FguiAutoSize.Both);
-            decoration.Left.SetText("최신순 01~05\n"+details.Recent.Column(0,_useCharacterNames));
+            decoration.Left.SetText(L.T("newest")+" 01~05\n"+details.Recent.Column(0,_useCharacterNames));
             decoration.Right.SetText("06~10\n"+details.Recent.Column(5,_useCharacterNames));
             var leftWidth=FairyGui.Get<float>(decoration.Left.Pointer,"get_textWidth");
             var rightWidth=FairyGui.Get<float>(decoration.Right.Pointer,"get_textWidth");
