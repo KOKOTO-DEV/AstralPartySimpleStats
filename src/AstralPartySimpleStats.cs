@@ -63,6 +63,7 @@ public sealed class Plugin : BasePlugin
         StatsRuntime.VerboseLogging = plugin._verboseLogging?.Value ?? false;
         StatsRuntime.HandleRecentInput();
         NativeRoomLeaveFlow.Tick(plugin.Log);
+        if (NativeHeroLogoutFlow.Tick(plugin.Log)) return;
         StatsRuntime.Tick();
     }
 

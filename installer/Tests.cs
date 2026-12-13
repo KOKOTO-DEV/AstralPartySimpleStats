@@ -32,22 +32,39 @@ internal static class InstallerTests
             var plugins = Path.Combine(root, "BepInEx", "plugins");
             Check(!Directory.Exists(plugins), "rejected installs do not write plugins");
             Installer.Install(root, data, PayloadInfo.Hash, () => false);
-            var target = Path.Combine(plugins, Installer.Dll);
+            var target = Path.Combine(plugins, "AstralPartySimpleStats", Installer.Dll);
+            var flatTarget = Path.Combine(plugins, Installer.Dll);
+            Check(!File.Exists(flatTarget), "fresh install does not place DLL directly in plugins");
+            var backupRoot = Path.Combine(root, "AstralPartySimpleStats-backups");
+            Check(!Directory.Exists(backupRoot), "fresh install creates no backup directory");
             Check(Installer.Hash(File.ReadAllBytes(target)) == PayloadInfo.Hash, "fresh installation hash");
             var config = Path.Combine(root, "BepInEx", "config"); Directory.CreateDirectory(config); var cfg = Path.Combine(config, "astral-party.simple-stats.cfg"); File.WriteAllText(cfg, "keep config");
             File.WriteAllText(target, "old dll");
+            File.WriteAllText(flatTarget, "legacy flat dll");
+            var unrelatedPlugin = Path.Combine(plugins, "OtherPlugin.dll");
+            File.WriteAllText(unrelatedPlugin, "keep plugin");
             var nested = Path.Combine(plugins, "old"); Directory.CreateDirectory(nested); var duplicate = Path.Combine(nested, Installer.Dll); File.WriteAllText(duplicate, "old duplicate");
+            var oldBackup = Path.Combine(backupRoot, "old", "config"); Directory.CreateDirectory(oldBackup);
+            File.WriteAllText(Path.Combine(oldBackup, Installer.Dll), "old backup dll");
+            var oldCfg = Path.Combine(oldBackup, "astral-party.simple-stats.cfg"); File.WriteAllText(oldCfg, "old backup config"); File.SetAttributes(oldCfg, FileAttributes.ReadOnly);
+            var other = Path.Combine(root, "Other-backups"); Directory.CreateDirectory(other); File.WriteAllText(Path.Combine(other, "keep.txt"), "keep");
             Installer.Install(root, data, PayloadInfo.Hash, () => false);
             Check(!File.Exists(duplicate), "duplicate plugin removed");
+            Check(!File.Exists(flatTarget), "legacy flat DLL removed");
+            Check(Installer.Hash(File.ReadAllBytes(target)) == PayloadInfo.Hash, "updated DLL in dedicated plugin folder");
+            Check(File.ReadAllText(unrelatedPlugin) == "keep plugin", "unrelated plugin preserved");
             Check(File.ReadAllText(cfg) == "keep config", "configuration preserved");
-            var backups = Directory.GetFiles(Path.Combine(root, "AstralPartySimpleStats-backups"), Installer.Dll, SearchOption.AllDirectories);
-            Check(backups.Length == 2 && Array.Exists(backups, f => File.ReadAllText(f) == "old dll") && Array.Exists(backups, f => File.ReadAllText(f) == "old duplicate"), "both previous copies backed up");
-            File.WriteAllText(target, "rollback original"); File.WriteAllText(duplicate, "locked duplicate"); File.SetAttributes(duplicate, FileAttributes.ReadOnly);
+            Check(!Directory.Exists(backupRoot), "legacy DLL and config backups removed, no new backup created");
+            Check(File.ReadAllText(Path.Combine(other, "keep.txt")) == "keep", "unrelated backup folder preserved");
+            File.WriteAllText(target, "rollback original"); File.WriteAllText(flatTarget, "rollback flat dll"); File.WriteAllText(duplicate, "locked duplicate"); File.SetAttributes(duplicate, FileAttributes.ReadOnly);
             bool failed = false; try { Installer.Install(root, data, PayloadInfo.Hash, () => false); } catch (UnauthorizedAccessException) { failed = true; }
             Check(failed && File.ReadAllText(target) == "rollback original" && File.ReadAllText(duplicate) == "locked duplicate", "failed update restores previous installation");
+            Check(File.ReadAllText(flatTarget) == "rollback flat dll", "failed migration preserves old flat DLL");
+            Check(!Directory.Exists(backupRoot), "failed update creates no backup");
             File.SetAttributes(duplicate, FileAttributes.Normal);
             Installer.Install(root, data, PayloadInfo.Hash, () => false);
-            Check(AssemblyName.GetAssemblyName(target).Version == new Version(1, 0, 0, 0), "installed version 1.0.0");
+            Check(AssemblyName.GetAssemblyName(target).Version == new Version(1, 0, 1, 0), "installed version 1.0.1");
+            Check(!File.Exists(flatTarget), "successful retry removes old flat DLL");
             File.Delete(cfg);
             Installer.Install(root, data, PayloadInfo.Hash, () => false, "ko");
             Check(File.ReadAllText(cfg).Contains("[General]\r\nLanguage = ko"), "Korean fresh install creates language setting");
@@ -55,7 +72,7 @@ internal static class InstallerTests
             File.WriteAllText(cfg, original);
             Installer.Install(root, data, PayloadInfo.Hash, () => false, "ko");
             Check(File.ReadAllText(cfg) == original.Replace("Language = Auto", "Language = ko"), "Korean update changes only General language");
-            Check(Directory.GetFiles(Path.Combine(root, "AstralPartySimpleStats-backups"), "*.cfg", SearchOption.AllDirectories).Any(f => File.ReadAllText(f) == original), "original config backed up");
+            Check(!Directory.Exists(backupRoot), "Korean configuration update creates no backup");
             foreach (var code in new[] { "en", "ja", "zh-CN", "zh-TW" })
             {
                 File.WriteAllText(cfg, original);
@@ -68,6 +85,7 @@ internal static class InstallerTests
             File.WriteAllText(target, "config failure rollback"); File.WriteAllText(cfg, original); File.SetAttributes(cfg, FileAttributes.ReadOnly);
             failed = false; try { Installer.Install(root, data, PayloadInfo.Hash, () => false, "ko"); } catch (UnauthorizedAccessException) { failed = true; }
             Check(failed && File.ReadAllText(target) == "config failure rollback" && File.ReadAllText(cfg) == original, "config write failure restores plugin and preserves config");
+            Check(!Directory.Exists(backupRoot), "failed config update creates no backup");
             File.SetAttributes(cfg, FileAttributes.Normal);
             Console.WriteLine(checks + " installer checks passed.");
             Application.EnableVisualStyles();

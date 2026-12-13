@@ -125,6 +125,7 @@ internal static partial class StatsRuntime
     public static void Shutdown()
     {
         NativeRoomLeaveFlow.Reset();
+        NativeHeroLogoutFlow.Reset();
         ClearPlayerDetails();
         DisposeVisibilityToggle();
         try { ProfileQuery.Shutdown(); } catch (Exception ex) { _log?.LogWarning(ex.Message); }

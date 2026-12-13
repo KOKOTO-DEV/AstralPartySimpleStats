@@ -93,6 +93,8 @@ internal sealed class ProfileQueryAccess
         // Do not let a stale UI action kick after character selection begins.
         if (action == "kick" && !RoomKickPolicy.AllowsPanel(NativeRoomNavigation.CurrentPanel()))
             return string.Empty;
+        if (action == "leave" && (!RoomLeavePolicy.AllowsRoomRpc(NativeRoomNavigation.CurrentPanel())))
+            return string.Empty;
         if (_bridge==IntPtr.Zero) return string.Empty;
 #if ASTRAL_BUNDLED_BRIDGE
         if (action == "leave" || action == "kick")

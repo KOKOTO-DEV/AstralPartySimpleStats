@@ -24,6 +24,7 @@ internal static class PlayerDetailsTests
         Case("Mode filtering retains its own order counts ranks and numbering", ModeSeparation),
         Case("0.4.0 profile actions distinguish self, host and existing friend", ActionLayout),
         Case("Character selection blocks kicking but preserves self-exit", SelectionKickDisabled),
+        Case("Character selection blocks room RPC and routes only to native recovery", SelectionLogoutRoute),
         Case("Only explicit room exit/close button names and captions are eligible", ExitButtonNames),
         Case("Direct room exit chooses named protocol enum members", DirectExitEnum),
         Case("Automatic room leave confirmation accepts only a positive action", ExitConfirmLabels)
@@ -69,6 +70,17 @@ internal static class PlayerDetailsTests
         Assert(nonHostSelf.ShowLeave && !nonHostSelf.ShowKick);
         var choosingHostFriend = ProfileActionLayout.FromState(10, false);
         Assert(!choosingHostFriend.ShowKick && !choosingHostFriend.CanRegister);
+    }
+
+    private static void SelectionLogoutRoute()
+    {
+        Assert(RoomLeavePolicy.Route("RoomWaitPanel") == RoomLeaveRoute.WaitingRoom);
+        Assert(RoomLeavePolicy.Route("RoomHeroPanel") == RoomLeaveRoute.Logout);
+        Assert(RoomLeavePolicy.AllowsRoomRpc("RoomWaitPanel"));
+        Assert(!RoomLeavePolicy.AllowsRoomRpc("RoomHeroPanel"));
+        Assert(!RoomLeavePolicy.AllowsRoomRpc("MainPanel"));
+        Assert(RoomLeavePolicy.Route("") == RoomLeaveRoute.Blocked);
+
     }
 
     private static void DirectExitEnum()

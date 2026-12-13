@@ -125,6 +125,9 @@ internal static unsafe class FairyGui
         return instance;
     }
 
+    internal static IntPtr CallResolvedNoArguments(IntPtr instance, IntPtr method) =>
+        Invoke(method, instance, null);
+
     public static IntPtr Call(IntPtr instance, string name) =>
         Invoke(InstanceMethod(instance, name, string.Empty), instance, null);
 

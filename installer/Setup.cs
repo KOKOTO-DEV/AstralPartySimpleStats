@@ -11,11 +11,12 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using AstralPartySimpleStats;
 [assembly: AssemblyTitle("AstralPartySimpleStats Setup")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 internal static class Installer
 {
     internal const string Dll = "AstralPartySimpleStats.dll";
+    internal const string PluginFolder = "AstralPartySimpleStats";
     internal static string Hash(byte[] data) { using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(data)).Replace("-", ""); }
     internal static byte[] Payload() { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(Dll)) using (var m = new MemoryStream()) { s.CopyTo(m); return m.ToArray(); } }
     internal static string Normalize(string path) { path = Path.GetFullPath(path.Trim().Trim('"')); return Directory.Exists(Path.Combine(path, "8vJXnINT")) ? Path.Combine(path, "8vJXnINT") : path; }
@@ -45,6 +46,35 @@ internal static class Installer
         foreach (var f in Directory.GetFiles(path, Dll)) { if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) throw new IOException(L.T("error.link")); yield return f; }
         foreach (var d in Directory.GetDirectories(path)) foreach (var f in FindCopies(d)) yield return f;
     }
+    // Only the dedicated legacy backup directory is eligible for removal.
+    static void CheckBackupTree(string path)
+    {
+        CheckLinks(path);
+        if (!Directory.Exists(path)) return;
+        foreach (var entry in Directory.GetFileSystemEntries(path))
+        {
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException(L.T("error.link") + ": " + entry);
+            if ((attributes & FileAttributes.Directory) != 0) CheckBackupTree(entry);
+        }
+    }
+    static void RemoveBackupTree(string path)
+    {
+        CheckBackupTree(path);
+        if (!Directory.Exists(path)) return;
+        foreach (var entry in Directory.GetFileSystemEntries(path))
+        {
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException(L.T("error.link") + ": " + entry);
+            if ((attributes & FileAttributes.Directory) != 0) RemoveBackupTree(entry);
+            else
+            {
+                if ((attributes & FileAttributes.ReadOnly) != 0) File.SetAttributes(entry, attributes & ~FileAttributes.ReadOnly);
+                File.Delete(entry);
+            }
+        }
+        Directory.Delete(path, false);
+    }
     internal static string KoreanConfig(string text)
     {
         var newline = text.Contains("\r\n") ? "\r\n" : text.Contains("\n") ? "\n" : Environment.NewLine;
@@ -72,28 +102,30 @@ internal static class Installer
         if (Hash(payload) != expectedHash) throw new IOException(L.T("error.hash"));
         var plugins = Path.Combine(root, "BepInEx", "plugins");
         CheckLinks(plugins);
-        var target = Path.Combine(plugins, Dll);
+        var pluginFolder = Path.Combine(plugins, PluginFolder);
+        CheckLinks(pluginFolder);
+        var target = Path.Combine(pluginFolder, Dll);
         var copies = FindCopies(plugins).ToArray();
-        var backup = Path.Combine(root, "AstralPartySimpleStats-backups", DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
-        CheckLinks(backup);
+        var backup = Path.Combine(root, "AstralPartySimpleStats-backups");
+        CheckBackupTree(backup);
         var config = Path.Combine(root, "BepInEx", "config", "astral-party.simple-stats.cfg");
         var setKorean = installLanguage == "ko";
         var configExisted = File.Exists(config);
-        var configBackup = Path.Combine(backup, "config", "astral-party.simple-stats.cfg");
+        byte[] originalConfig = null;
         if (setKorean)
         {
             CheckLinks(Path.GetDirectoryName(config));
             if (configExisted)
             {
                 if ((File.GetAttributes(config) & FileAttributes.ReparsePoint) != 0) throw new IOException(L.T("error.link"));
-                Directory.CreateDirectory(Path.GetDirectoryName(configBackup));
-                File.Copy(config, configBackup);
+                originalConfig = File.ReadAllBytes(config);
             }
         }
-        var saved = new Dictionary<string, string>();
-        foreach (var f in copies) { var b = Path.Combine(backup, f.Substring(plugins.Length + 1)); Directory.CreateDirectory(Path.GetDirectoryName(b)); File.Copy(f, b); saved.Add(f, b); }
-        Directory.CreateDirectory(plugins);
-        var temp = Path.Combine(plugins, Guid.NewGuid().ToString("N") + ".tmp");
+        // Keep rollback data only in process memory, not on disk.
+        var saved = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in copies) saved.Add(f, File.ReadAllBytes(f));
+        Directory.CreateDirectory(pluginFolder);
+        var temp = Path.Combine(pluginFolder, Guid.NewGuid().ToString("N") + ".tmp");
         bool committed = false;
         bool configCommitted = false;
         var configTemp = config + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -101,7 +133,7 @@ internal static class Installer
         {
             File.WriteAllBytes(temp, payload);
             var name = AssemblyName.GetAssemblyName(temp);
-            if (name.Name != "AstralPartySimpleStats" || name.Version != new Version(1, 0, 0, 0)) throw new IOException(L.T("error.plugin"));
+            if (name.Name != "AstralPartySimpleStats" || name.Version != new Version(1, 0, 1, 0)) throw new IOException(L.T("error.plugin"));
             if (running()) throw new IOException(L.T("error.running"));
             if (File.Exists(target)) File.Replace(temp, target, null); else File.Move(temp, target);
             committed = true;
@@ -114,15 +146,18 @@ internal static class Installer
                 if (configExisted) File.Replace(configTemp, config, null); else File.Move(configTemp, config);
                 configCommitted = true;
             }
-            return L.T("done") + ": " + target + (saved.Count > 0 || setKorean && configExisted ? "\r\n" + L.T("backup") + ": " + backup : "");
         }
         catch
         {
-            if (configCommitted) { if (configExisted) File.Copy(configBackup, config, true); else File.Delete(config); }
-            if (committed) { if (saved.ContainsKey(target)) File.Copy(saved[target], target, true); else File.Delete(target); foreach (var pair in saved) if (!File.Exists(pair.Key)) File.Copy(pair.Value, pair.Key); }
+            if (configCommitted) { if (configExisted) File.WriteAllBytes(config, originalConfig); else File.Delete(config); }
+            if (committed) { if (saved.ContainsKey(target)) File.WriteAllBytes(target, saved[target]); else File.Delete(target); foreach (var pair in saved) if (!File.Exists(pair.Key)) File.WriteAllBytes(pair.Key, pair.Value); }
             throw;
         }
         finally { if (File.Exists(temp)) File.Delete(temp); if (File.Exists(configTemp)) File.Delete(configTemp); }
+        // Delete historical backups only after the new installation succeeds.
+        try { RemoveBackupTree(backup); }
+        catch (Exception ex) { throw new IOException(L.T("error.cleanup") + ": " + backup, ex); }
+        return L.T("done") + ": " + target;
     }
 }
 internal sealed class SetupForm : Form
@@ -149,7 +184,7 @@ internal sealed class SetupForm : Form
         install.Click += delegate
         {
             install.Enabled = false;
-            try { var result = Installer.Install(folder.Text, Installer.Payload(), PayloadInfo.Hash, () => Process.GetProcessesByName("AstralParty_INT").Length > 0, L.Language); MessageBox.Show(this, result, "1.0.0 " + L.T("done"), MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            try { var result = Installer.Install(folder.Text, Installer.Payload(), PayloadInfo.Hash, () => Process.GetProcessesByName("AstralParty_INT").Length > 0, L.Language); MessageBox.Show(this, result, "1.0.1 " + L.T("done"), MessageBoxButtons.OK, MessageBoxIcon.Information); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message + (ex is UnauthorizedAccessException ? "\r\n" + L.T("error.admin") : ""), L.T("check"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
             finally { install.Enabled = true; }
         };
@@ -158,8 +193,8 @@ internal sealed class SetupForm : Form
     }
     void RefreshLanguage()
     {
-        Text = "AstralPartySimpleStats 1.0.0 - " + L.T("setup");
-        intro.Text = L.T("intro"); hint.Text = L.Language == "ko" ? "한국어 설치 시 플러그인 언어를 한국어(ko)로 설정합니다.\r\n기존 DLL·설정은 백업합니다. 게임을 완전히 종료하세요." : L.T("backup.hint"); browse.Text = L.T("browse"); install.Text = L.T("install");
+        Text = "AstralPartySimpleStats 1.0.1 - " + L.T("setup");
+        intro.Text = L.T("intro"); hint.Text = L.T("cleanup.hint"); browse.Text = L.T("browse"); install.Text = L.T("install");
         var family = L.Language == "ko" ? "Malgun Gothic" : L.Language == "ja" ? "Yu Gothic UI" : L.Language == "zh-CN" ? "Microsoft YaHei UI" : L.Language == "zh-TW" ? "Microsoft JhengHei UI" : "Segoe UI";
         var previous = Font; Font = new Font(family, 10); previous.Dispose();
     }

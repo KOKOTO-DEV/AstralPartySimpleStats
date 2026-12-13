@@ -242,9 +242,10 @@ internal static partial class StatsRuntime
             var actionHeight = Math.Max(16f, decoration.LineHeight - 2f);
             if (actions.ShowLeave)
             {
+                var selectionPhase = _snapshot.ScreenPhase == "캐릭터 선택";
                 decoration.LeaveButton.SetTextStyle(font, 15, new Color32(255, 188, 157, 255),
                     FguiAlign.Center, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                decoration.LeaveButton.SetText(L.T(actions.IsHost ? "close.room" : "leave.room"));
+                decoration.LeaveButton.SetText(L.T(actions.IsHost && !selectionPhase ? "close.room" : "leave.room"));
                 decoration.LeaveButton.SetSize(96, actionHeight);
                 decoration.LeaveButton.SetXY(actionX, actionY);
                 actionRight = actionX + 96;
@@ -368,11 +369,20 @@ internal static partial class StatsRuntime
                     && RoomKickPolicy.AllowsPanel(NativeRoomNavigation.CurrentPanel()));
                 if (actions.ShowLeave && ContainsPointer(hit.LeaveButton, out _))
                 {
-                    LogDiagnostic("Room leave requested from self profile (0.4.0).");
+                    LogDiagnostic("Room leave requested from self profile.");
                     try
                     {
-                        var isHost = (hit.ActionState & 8) != 0;
-                        if (isHost)
+                        var route = RoomLeavePolicy.Route(NativeRoomNavigation.CurrentPanel());
+                        if (NativeRoomLeaveFlow.IsRunning || NativeHeroLogoutFlow.IsRunning) return;
+                        if (route == RoomLeaveRoute.Logout)
+                        {
+                            NativeHeroLogoutFlow.Queue(hit.PlayerId, _gameState.RoomId, _log);
+                        }
+                        else if (route != RoomLeaveRoute.WaitingRoom || _snapshot.ScreenPhase != "방")
+                        {
+                            throw new InvalidOperationException("Room panel changed before departure.");
+                        }
+                        else if ((hit.ActionState & 8) != 0)
                         {
                             // The host's direct RPC already closes the room and its panel.
                             var called = ProfileQuery.RequestAction(hit.PlayerId, "leave");
@@ -381,10 +391,7 @@ internal static partial class StatsRuntime
                         }
                         else
                         {
-                            // Both waiting-room and character-selection screens
-                            // use the same verified native exit RPC. The game
-                            // has no leave button in its character-selection UI.
-                            // UI routing runs only after the room state clears.
+                            // Waiting room only; UI routing follows server response.
                             var called = NativeRoomLeaveFlow.Start(hit.PlayerId, _gameState.RoomId);
                             LogDiagnostic("Room leave direct API initiated: " + called);
                         }

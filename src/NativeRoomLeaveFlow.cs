@@ -20,12 +20,14 @@ internal static class NativeRoomLeaveFlow
     private static string _rpcDescription = "";
     private static int _routeStage;
 
+    public static bool IsRunning => _running;
+
     public static string Start(long playerId, string expectedRoom)
     {
         if (_running) return "room exit request already in progress";
         var panel = NativeRoomNavigation.CurrentPanel();
-        if (panel is not ("RoomWaitPanel" or "RoomHeroPanel"))
-            throw new InvalidOperationException("Leave requires a room or character-selection panel (actual=" + panel + ").");
+        if (!RoomLeavePolicy.AllowsRoomRpc(panel))
+            throw new InvalidOperationException("Normal leave requires the waiting-room panel (actual=" + panel + ").");
         if (!long.TryParse(expectedRoom, out var roomId) || roomId <= 0)
             throw new InvalidOperationException("Current room ID is unavailable.");
 
@@ -63,13 +65,14 @@ internal static class NativeRoomLeaveFlow
                 Reset();
                 return;
             }
+            // Never navigate away from an active character-selection screen.
+            if (panel == "RoomHeroPanel") { Reset(); return; }
             // Critical: server-side exit must be acknowledged in the game room
             // model before changing the current panel. Otherwise client and
             // server room states can get out of sync.
             if (elapsed < 0.2f || !RoomHasEnded()) return;
 
-            // Stage 0: the real UIManager history operation. From hero-select,
-            // this can lead to the wait panel instead of the room list.
+            // Stage 0: the real UIManager history operation.
             if (_routeStage == 0)
             {
                 _routeStage = 1;
@@ -82,23 +85,7 @@ internal static class NativeRoomLeaveFlow
             }
             if (Time.unscaledTime - _lastRouteAt < 0.65f) return;
 
-            // Stage 1: If character selection returned to the waiting-room
-            // screen, pop the same UIManager stack once more. Otherwise use
-            // the exact room-list panel enum discovered at runtime.
-            if (_routeStage == 1)
-            {
-                if (_startedPanel == "RoomHeroPanel" && panel == "RoomWaitPanel")
-                {
-                    _routeStage = 2;
-                    _lastRouteAt = Time.unscaledTime;
-                    if (NativeRoomNavigation.TryReturnToPrevious(out var route))
-                        StatsRuntime.LogDiagnostic("Room leave navigation (second panel): " + route);
-                    else
-                        StatsRuntime.LogDiagnostic("Room leave second-panel navigation unavailable: " + route);
-                    return;
-                }
-                _routeStage = 2;
-            }
+            if (_routeStage == 1) _routeStage = 2;
             // Stage 2: open the game's actual RoomListPanel, using metadata
             // rather than a hard-coded UIPanelType integer.
             if (_routeStage == 2)

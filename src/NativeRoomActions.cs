@@ -64,6 +64,8 @@ internal static class NativeRoomActions
         }
 
         if (targetId != selfId) throw new UnauthorizedAccessException("Leave is only allowed for the local account.");
+        if (!RoomLeavePolicy.AllowsRoomRpc(NativeRoomNavigation.CurrentPanel()))
+            throw new InvalidOperationException("Normal room exit is restricted to the waiting-room panel.");
         var isHost = Data.InvokeInt64(room, "get_MasterId") == selfId;
 
         // Direct RPC: no original FairyGUI button click or confirmation dialog.
