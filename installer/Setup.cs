@@ -11,8 +11,8 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 using AstralPartySimpleStats;
 [assembly: AssemblyTitle("AstralPartySimpleStats Setup")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 internal static class Installer
 {
     internal const string Dll = "AstralPartySimpleStats.dll";
@@ -133,7 +133,7 @@ internal static class Installer
         {
             File.WriteAllBytes(temp, payload);
             var name = AssemblyName.GetAssemblyName(temp);
-            if (name.Name != "AstralPartySimpleStats" || name.Version != new Version(1, 0, 1, 0)) throw new IOException(L.T("error.plugin"));
+            if (name.Name != "AstralPartySimpleStats" || name.Version != new Version(1, 1, 0, 0)) throw new IOException(L.T("error.plugin"));
             if (running()) throw new IOException(L.T("error.running"));
             if (File.Exists(target)) File.Replace(temp, target, null); else File.Move(temp, target);
             committed = true;
@@ -184,7 +184,7 @@ internal sealed class SetupForm : Form
         install.Click += delegate
         {
             install.Enabled = false;
-            try { var result = Installer.Install(folder.Text, Installer.Payload(), PayloadInfo.Hash, () => Process.GetProcessesByName("AstralParty_INT").Length > 0, L.Language); MessageBox.Show(this, result, "1.0.1 " + L.T("done"), MessageBoxButtons.OK, MessageBoxIcon.Information); }
+            try { var result = Installer.Install(folder.Text, Installer.Payload(), PayloadInfo.Hash, () => Process.GetProcessesByName("AstralParty_INT").Length > 0, L.Language); MessageBox.Show(this, result, "1.1.0 " + L.T("done"), MessageBoxButtons.OK, MessageBoxIcon.Information); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message + (ex is UnauthorizedAccessException ? "\r\n" + L.T("error.admin") : ""), L.T("check"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
             finally { install.Enabled = true; }
         };
@@ -193,7 +193,7 @@ internal sealed class SetupForm : Form
     }
     void RefreshLanguage()
     {
-        Text = "AstralPartySimpleStats 1.0.1 - " + L.T("setup");
+        Text = "AstralPartySimpleStats 1.1.0 - " + L.T("setup");
         intro.Text = L.T("intro"); hint.Text = L.T("cleanup.hint"); browse.Text = L.T("browse"); install.Text = L.T("install");
         var family = L.Language == "ko" ? "Malgun Gothic" : L.Language == "ja" ? "Yu Gothic UI" : L.Language == "zh-CN" ? "Microsoft YaHei UI" : L.Language == "zh-TW" ? "Microsoft JhengHei UI" : "Segoe UI";
         var previous = Font; Font = new Font(family, 10); previous.Dispose();

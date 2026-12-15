@@ -63,7 +63,7 @@ internal static class InstallerTests
             Check(!Directory.Exists(backupRoot), "failed update creates no backup");
             File.SetAttributes(duplicate, FileAttributes.Normal);
             Installer.Install(root, data, PayloadInfo.Hash, () => false);
-            Check(AssemblyName.GetAssemblyName(target).Version == new Version(1, 0, 1, 0), "installed version 1.0.1");
+            Check(AssemblyName.GetAssemblyName(target).Version == new Version(1, 1, 0, 0), "installed version 1.1.0");
             Check(!File.Exists(flatTarget), "successful retry removes old flat DLL");
             File.Delete(cfg);
             Installer.Install(root, data, PayloadInfo.Hash, () => false, "ko");

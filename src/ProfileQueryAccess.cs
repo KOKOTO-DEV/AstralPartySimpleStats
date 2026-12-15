@@ -85,6 +85,7 @@ internal sealed class ProfileQueryAccess
             if (int.TryParse(hostText,out var hostState) && (hostState & 1) != 0) state |= 8;
         }
 #endif
+        if ((state & 1) == 0 && LocalBlockRuntime.Contains(id)) state |= 4 | 16;
         return state;
     }
     public string RequestAction(long id,string action)

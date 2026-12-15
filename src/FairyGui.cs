@@ -207,6 +207,93 @@ internal static unsafe class FairyGui
         return Invoke(InstanceMethod(instance, name, signature), instance, arguments);
     }
 
+    // The inspected SearchPlayer request takes Int64 and Action<RPCAsyncResult>.
+    // A null completion action is explicitly supported by its native closure.
+    // Use the ordinary read-only search API, never the friend-list insertion API.
+    internal static void RequestLocalBlockProfile(IntPtr friend, long id)
+    {
+        if (friend == IntPtr.Zero || id <= 0) throw new ArgumentException("Profile target unavailable.");
+        var klass = IL2CPP.il2cpp_object_get_class(friend);
+        var it = IntPtr.Zero; IntPtr candidate; IntPtr match = IntPtr.Zero;
+        while ((candidate = IL2CPP.il2cpp_class_get_methods(klass, ref it)) != IntPtr.Zero)
+        {
+            if (Marshal.PtrToStringAnsi(IL2CPP.il2cpp_method_get_name(candidate)) != "RequestSearchPlayerC2S" ||
+                IL2CPP.il2cpp_method_get_param_count(candidate) != 2 ||
+                IL2CPP.il2cpp_type_get_type(IL2CPP.il2cpp_method_get_param(candidate, 0)) != 10) continue;
+            var type = IL2CPP.il2cpp_type_get_name(IL2CPP.il2cpp_method_get_param(candidate, 1));
+            string? name;
+            try { name = Marshal.PtrToStringAnsi(type); }
+            finally { IL2CPP.il2cpp_free(type); }
+            if (name == null || !name.StartsWith("System.Action", StringComparison.Ordinal) ||
+                !name.Contains("Core.Net.RPCAsyncResult", StringComparison.Ordinal)) continue;
+            if (match != IntPtr.Zero) throw new InvalidOperationException("Ambiguous profile lookup signature.");
+            match = candidate;
+        }
+        if (match == IntPtr.Zero) throw new MissingMethodException("FriendLogic.RequestSearchPlayerC2S");
+        void** args = stackalloc void*[2]; args[0] = &id; args[1] = null;
+        Invoke(match, friend, args);
+    }
+
+    // Exact native friend operation signature; the callback is optional in the
+    // game implementation. Use an IL2CPP string object, not a pointer to a pointer.
+    internal static void RequestFriendOperation(IntPtr friend, long playerId, string nick, int operation)
+    {
+        if (operation != 2 && operation != 3) throw new ArgumentOutOfRangeException(nameof(operation));
+        var method = InstanceMethod(friend, "RequestFriendOpC2S", "System.Int64,System.String,System.Int32,System.Action");
+        var name = IL2CPP.ManagedStringToIl2Cpp(nick ?? string.Empty);
+        var handle = IL2CPP.il2cpp_gchandle_new(name, false);
+        try
+        {
+            void** arguments = stackalloc void*[4];
+            arguments[0] = &playerId; arguments[1] = (void*)name;
+            arguments[2] = &operation; arguments[3] = null;
+            Invoke(method, friend, arguments);
+        }
+        finally { IL2CPP.il2cpp_gchandle_free(handle); }
+    }
+
+    // Native FriendPanel.RendererBlack calls this exact six-argument method.
+    // The label is the game's own boxed ValueTuple<string,bool>, not a guessed struct.
+    internal static void RequestBlacklistProfile(IntPtr account, long id, string nick, int level, string head, IntPtr label)
+    {
+        if (account == IntPtr.Zero || id <= 0 || label == IntPtr.Zero) throw new InvalidOperationException("Profile data unavailable.");
+        var klass = IL2CPP.il2cpp_object_get_class(account);
+        IntPtr match = IntPtr.Zero;
+        var it = IntPtr.Zero;
+        IntPtr method;
+        while ((method = IL2CPP.il2cpp_class_get_methods(klass, ref it)) != IntPtr.Zero)
+        {
+            if (Marshal.PtrToStringAnsi(IL2CPP.il2cpp_method_get_name(method)) != "RequestGetShowPlayerC2S" || IL2CPP.il2cpp_method_get_param_count(method) != 6) continue;
+            var expected = new[] { 10, 14, 8, 14 };
+            var ok = true;
+            for (uint i = 0; i < 4; i++) if (IL2CPP.il2cpp_type_get_type(IL2CPP.il2cpp_method_get_param(method, i)) != expected[(int)i]) ok = false;
+            if (!ok || IL2CPP.il2cpp_class_from_type(IL2CPP.il2cpp_method_get_param(method, 4)) != IL2CPP.il2cpp_object_get_class(label)) continue;
+            var callback = IL2CPP.il2cpp_type_get_name(IL2CPP.il2cpp_method_get_param(method, 5));
+            try { if (Marshal.PtrToStringAnsi(callback) != "System.Action") continue; }
+            finally { IL2CPP.il2cpp_free(callback); }
+            if (match != IntPtr.Zero) throw new InvalidOperationException("Ambiguous native profile method.");
+            match = method;
+        }
+        if (match == IntPtr.Zero) throw new MissingMethodException("AccountLogic.RequestGetShowPlayerC2S");
+        var labelHandle = IL2CPP.il2cpp_gchandle_new(label, false);
+        nint nickHandle = 0, headHandle = 0;
+        try
+        {
+            var n = IL2CPP.ManagedStringToIl2Cpp(nick ?? string.Empty); nickHandle = IL2CPP.il2cpp_gchandle_new(n, false);
+            var h = IL2CPP.ManagedStringToIl2Cpp(head ?? string.Empty); headHandle = IL2CPP.il2cpp_gchandle_new(h, false);
+            void** args = stackalloc void*[6];
+            args[0] = &id; args[1] = (void*)n; args[2] = &level; args[3] = (void*)h;
+            args[4] = (void*)IL2CPP.il2cpp_object_unbox(label); args[5] = null;
+            Invoke(match, account, args);
+        }
+        finally
+        {
+            if (headHandle != 0) IL2CPP.il2cpp_gchandle_free(headHandle);
+            if (nickHandle != 0) IL2CPP.il2cpp_gchandle_free(nickHandle);
+            IL2CPP.il2cpp_gchandle_free(labelHandle);
+        }
+    }
+
     public static void DrawRoundRect(IntPtr shape, float lineSize, Color lineColor, Color fillColor, float radius)
     {
         void** arguments = stackalloc void*[7];
@@ -269,6 +356,21 @@ internal static unsafe class FairyGui
         var info = Metadata.Field(IL2CPP.il2cpp_object_get_class(instance), field);
         if (info == IntPtr.Zero) throw new MissingFieldException(ClassName(instance), field);
         IL2CPP.il2cpp_field_set_value(instance, info, &value);
+    }
+
+    // Reference fields must use the native object pointer, not the address of
+    // the managed IntPtr. Match the existing field value's concrete class.
+    internal static void WriteObjectField(IntPtr instance, string field, IntPtr value)
+    {
+        var info = Metadata.Field(IL2CPP.il2cpp_object_get_class(instance), field);
+        if (info == IntPtr.Zero) throw new MissingFieldException(ClassName(instance), field);
+        var type = IL2CPP.il2cpp_type_get_type(IL2CPP.il2cpp_field_get_type(info));
+        if (type is not (18 or 21)) throw new InvalidOperationException("Not a reference field: " + field);
+        var current = Metadata.ReadObject(instance, field);
+        if (value == IntPtr.Zero || (current != IntPtr.Zero && IL2CPP.il2cpp_object_get_class(current) != IL2CPP.il2cpp_object_get_class(value)))
+            throw new InvalidOperationException("Reference field type changed: " + field);
+        IL2CPP.il2cpp_field_set_value(instance, info, (void*)value);
+        if (Metadata.ReadObject(instance, field) != value) throw new InvalidOperationException("Reference field assignment failed: " + field);
     }
 
     public static void WriteStringField(IntPtr instance, string field, string value)

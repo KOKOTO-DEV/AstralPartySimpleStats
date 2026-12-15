@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using UnityEngine;
@@ -32,6 +32,8 @@ internal static partial class StatsRuntime
         public bool Expanded;
         public bool CanExpand;
         public long PlayerId;
+        public long LocalAccountId;
+        public string PlayerName = string.Empty;
         public float HeaderHeight;
         public float LineHeight;
         public FguiNode Measure => _measure;
@@ -208,6 +210,8 @@ internal static partial class StatsRuntime
         found.Add(name);
         if (decoration.PlayerId != details.PlayerId) decoration.Expanded = false;
         decoration.PlayerId = details.PlayerId;
+        decoration.LocalAccountId = LocalBlockRuntime.AccountId;
+        decoration.PlayerName = FairyGui.GetString(nameText, "get_text");
         decoration.CanExpand = details.Recent?.Rows.Count > 0;
         if (!decoration.CanExpand) decoration.Expanded = false;
         // Copy the game's nickname font, including its Korean font mapping.
@@ -267,10 +271,11 @@ internal static partial class StatsRuntime
                 decoration.FriendButton.SetXY(actionX, actionY);
                 actionX += 61;
                 decoration.BlockButton.SetTextStyle(font, 15,
-                    actions.CanBlock ? new Color32(255, 180, 180, 255) : new Color32(119, 128, 139, 255),
+                    (actions.CanBlock || (decoration.ActionState & 16) != 0) ? new Color32(255, 180, 180, 255) : new Color32(119, 128, 139, 255),
                     FguiAlign.Center, FguiVerticalAlign.Middle, true, FguiAutoSize.Shrink);
-                decoration.BlockButton.SetText(L.T("block"));
-                decoration.BlockButton.SetTouchable(actions.CanBlock);
+                var localBlock = (decoration.ActionState & 16) != 0;
+                decoration.BlockButton.SetText(L.T(localBlock ? "block.local.remove" : "block"));
+                decoration.BlockButton.SetTouchable(actions.CanBlock || localBlock);
                 decoration.BlockButton.SetSize(58, actionHeight);
                 decoration.BlockButton.SetXY(actionX, actionY);
                 actionX += 61;
@@ -329,11 +334,13 @@ internal static partial class StatsRuntime
 
     public static void HandleRecentInput()
     {
-        if (!Input.GetMouseButtonDown(0)) return;
+        var click=Input.GetMouseButtonDown(0);
+        if (!click) return;
         try
         {
             var root=FguiNode.Root;
             if (root==null) return;
+            if (HandleNativeBlacklistShortcut(root)) return;
             if (_toggle != null && !_toggle.IsDisposed && FairyGui.Get<bool>(_toggle.Pointer,"get_visible") &&
                 ContainsPointer(_toggle, out var toggleLocal))
             {
@@ -406,12 +413,24 @@ internal static partial class StatsRuntime
                 {
                     if (ContainsPointer(hit.FriendButton, out _))
                     {
-                        if (actions.CanRegister) ProfileQuery.RequestAction(hit.PlayerId, "friend");
+                        if (actions.CanRegister && (ProfileQuery.ActionState(hit.PlayerId) is var freshFriend && freshFriend >= 0 && (freshFriend & 7) == 0)) ProfileQuery.RequestAction(hit.PlayerId, "friend");
                         _nextDetailsAt = 0; _nextRead = 0; return;
                     }
                     if (ContainsPointer(hit.BlockButton, out _))
                     {
-                        if (actions.CanBlock) ProfileQuery.RequestAction(hit.PlayerId, "block");
+                        // Re-read current action state and account before changing a list.
+                        var fresh = ProfileQuery.ActionState(hit.PlayerId);
+                        if (fresh < 0 || (fresh & 1) != 0) return;
+                        if ((fresh & 16) != 0)
+                            LocalBlockRuntime.Remove(hit.PlayerId, hit.LocalAccountId);
+                        else if ((fresh & 4) == 0 && actions.CanBlock)
+                        {
+                            var count = LocalBlockRuntime.ServerCount();
+                            if (hit.LocalAccountId <= 0 || hit.LocalAccountId != LocalBlockRuntime.AccountId || count < 0)
+                                throw new InvalidOperationException("Current account or server blacklist count unavailable.");
+                            if (BlacklistViewModel.UseLocalForNewBlock(count, LocalBlockRuntime.Count)) LocalBlockRuntime.Add(hit.PlayerId, hit.PlayerName, hit.LocalAccountId);
+                            else ProfileQuery.RequestAction(hit.PlayerId, "block");
+                        }
                         _nextDetailsAt = 0; _nextRead = 0; return;
                     }
                     if (actions.ShowKick && ContainsPointer(hit.KickButton, out _))

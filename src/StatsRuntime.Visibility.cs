@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using UnityEngine;
 
 namespace AstralPartySimpleStats;
@@ -69,6 +69,7 @@ internal static partial class StatsRuntime
         _nameText.SetText(L.T(_useCharacterNames?"names":"titles"));
         _toggle.SetXY(Math.Max(0,root.Width-160),12);
         _toggle.SetVisible(true);
+
     }
 
     private static void DisposeVisibilityToggle()
