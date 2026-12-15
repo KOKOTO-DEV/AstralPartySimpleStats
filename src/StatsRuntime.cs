@@ -12,7 +12,6 @@ internal static partial class StatsRuntime
     private static readonly Dictionary<string, float> Warnings = new();
     private static ManualLogSource? _log;
     public static bool VerboseLogging { get; set; }
-    public static bool ExpandedBlacklistViews { get; set; } = true;
     private static float _uiManagerMissingSince = -1f;
     private static bool _uiManagerWasFound;
     private static readonly RoomState _gameState = new();
@@ -30,7 +29,6 @@ internal static partial class StatsRuntime
     public static void Initialize(ManualLogSource log)
     {
         _log=log;
-        LocalBlockRuntime.Initialize();
         _manualHidden=PlayerPrefs.GetInt("AstralPartySimpleStats.InfoHidden",0)!=0;
         _useCharacterNames=PlayerPrefs.GetInt("AstralPartySimpleStats.CharacterNames",1)!=0;
     }
@@ -39,8 +37,6 @@ internal static partial class StatsRuntime
     {
         if (_log == null || Time.unscaledTime < _nextRead) return;
         _nextRead = Time.unscaledTime + 0.25f;
-        try { LocalBlockRuntime.Tick(); }
-        catch (Exception ex) { LogRuntimeWarning("local-blacklist", "Local blacklist: " + ex.Message); }
         try
         {
             var uiType = FairyGui.Class("UI", "UIManager");
@@ -93,23 +89,12 @@ internal static partial class StatsRuntime
                 }
                 ProfileQuery.SyncParticipants(_gameState.RoomId,string.Join(",",ids),_gameState.RoomMasterId);
             }
-            try { LocalBlockRuntime.ProfileSyncTick(FairyGui.ClassName(panel) == "HomePanel" && ui != IntPtr.Zero && FairyGui.Get<bool>(ui,"get_onStage")); }
-            catch (Exception ex) { LogRuntimeWarning("blacklist-profile-sync", "Blacklist profile sync: " + ex.Message); }
-            if (FairyGui.ClassName(panel) is "FriendPanel" or "HomePanel")
-            { try { LocalBlockRuntime.PromoteTick(); } catch (Exception ex) { LogRuntimeWarning("blacklist-promote", ex.Message); } }
             RefreshPlayerDetails();
             RefreshVisibilityToggle();
-            try { RefreshNativeBlacklistShortcut(panel,ui); }
-            catch (Exception ex) { DisposeNativeBlacklistShortcut(); LogRuntimeWarning("blacklist-shortcut", ex.Message); }
-            if (ExpandedBlacklistViews)
-                NativeBlacklistViews.Refresh(uiManager,panel,ui,(key,ex)=>LogRuntimeWarning(key,"Blacklist UI: "+ex.Message));
-            else NativeBlacklistViews.Restore();
         }
         catch (Exception ex)
         {
             ClearPlayerDetails();
-            NativeBlacklistViews.Restore();
-            DisposeNativeBlacklistShortcut();
             _nextRead = Time.unscaledTime + 1;
             // AstralParty.Runtime/UI.UIManager can be registered after the plugin
             // starts. Do not report this expected initialization window as a
@@ -143,9 +128,6 @@ internal static partial class StatsRuntime
         NativeHeroLogoutFlow.Reset();
         ClearPlayerDetails();
         DisposeVisibilityToggle();
-        DisposeNativeBlacklistShortcut();
-        NativeBlacklistViews.Restore();
-        LocalBlockRuntime.Shutdown();
         try { ProfileQuery.Shutdown(); } catch (Exception ex) { _log?.LogWarning(ex.Message); }
         FguiNode.ShutdownResources();
         FairyGui.Clear(); NativeData.Clear(); Warnings.Clear();
